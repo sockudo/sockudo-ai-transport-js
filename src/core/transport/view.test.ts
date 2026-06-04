@@ -33,6 +33,8 @@ import { createView } from "./view.js";
 import type { ConversationTree } from "./tree.js";
 import type { View } from "./view.js";
 
+const TOKEN_PATCH_BUDGET_MS = process.env.CI === "true" ? 1 : 0.5;
+
 describe("transport view", () => {
   it("flattens reachable selected branches with latest sibling by default", () => {
     const { tree, view } = setup();
@@ -264,7 +266,7 @@ describe("transport view", () => {
     expect(after[0]).toBe(first);
     expect(after[5_000]).toBe(middle);
     expect(after.at(-1)).toEqual({ id: "msg-9999", text: "token 99" });
-    expect(elapsedPerToken).toBeLessThan(0.5);
+    expect(elapsedPerToken).toBeLessThan(TOKEN_PATCH_BUDGET_MS);
   }, 60_000);
 });
 

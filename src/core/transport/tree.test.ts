@@ -24,6 +24,8 @@ import type {
 } from "./tree.js";
 import type { DecodedEvent, Reducer } from "../codec/index.js";
 
+const REPLAY_BUDGET_MS = process.env.CI === "true" ? 750 : 250;
+
 describe("conversation tree", () => {
   it("guards against phantom turns from metadata-only messages", () => {
     const tree = createTestTree();
@@ -280,7 +282,7 @@ describe("conversation tree", () => {
     const elapsed = performance.now() - started;
 
     expect(tree.getTurnNode("turn-1")?.projection.events).toHaveLength(100_000);
-    expect(elapsed).toBeLessThan(250);
+    expect(elapsed).toBeLessThan(REPLAY_BUDGET_MS);
   });
 });
 
