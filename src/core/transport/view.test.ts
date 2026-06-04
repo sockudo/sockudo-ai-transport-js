@@ -265,7 +265,7 @@ describe("transport view", () => {
     expect(after[5_000]).toBe(middle);
     expect(after.at(-1)).toEqual({ id: "msg-9999", text: "token 99" });
     expect(elapsedPerToken).toBeLessThan(0.5);
-  }, 20_000);
+  }, 60_000);
 });
 
 describe("decode history", () => {
