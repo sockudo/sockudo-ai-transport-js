@@ -1,0 +1,123 @@
+{
+  "name": "@sockudo/ai-transport",
+  "version": "0.0.0",
+  "description": "Sockudo AI Transport TypeScript SDK.",
+  "type": "module",
+  "sideEffects": false,
+  "packageManager": "pnpm@10.17.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sockudo/sockudo-ai-transport-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sockudo/sockudo-ai-transport-js/issues"
+  },
+  "homepage": "https://github.com/sockudo/sockudo-ai-transport-js#readme",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.umd.cjs"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "require": "./dist/react/index.umd.cjs"
+    },
+    "./vercel": {
+      "types": "./dist/vercel/index.d.ts",
+      "import": "./dist/vercel/index.js",
+      "require": "./dist/vercel/index.umd.cjs"
+    },
+    "./vercel/react": {
+      "types": "./dist/vercel/react/index.d.ts",
+      "import": "./dist/vercel/react/index.js",
+      "require": "./dist/vercel/react/index.umd.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.umd.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "clean": "rimraf dist .vite",
+    "build": "pnpm clean && pnpm build:types && pnpm build:js",
+    "build:js": "vite build --config vite.config.ts && vite build --config vite.config.react.ts && vite build --config vite.config.vercel.ts && vite build --config vite.config.vercel-react.ts",
+    "build:types": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "pnpm lint:oxc && pnpm lint:eslint",
+    "lint:eslint": "eslint .",
+    "lint:oxc": "oxlint --config .oxlintrc.json src test scripts demo/src demo/*.ts demo/*.js *.ts",
+    "format": "pnpm format:oxc && pnpm format:prettier",
+    "format:check": "pnpm format:oxc:check && pnpm format:prettier:check",
+    "format:oxc": "oxfmt src test scripts demo/src demo/*.ts demo/*.js *.ts",
+    "format:oxc:check": "oxfmt --check src test scripts demo/src demo/*.ts demo/*.js *.ts",
+    "format:prettier": "prettier --write \"**/*.{json,jsonc,md,yml,yaml,cjs,mjs}\"",
+    "format:prettier:check": "prettier --check \"**/*.{json,jsonc,md,yml,yaml,cjs,mjs}\"",
+    "test": "pnpm test:unit && pnpm test:conformance",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:conformance": "vitest run --config vitest.conformance.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:release-gate": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:integration && pnpm build && pnpm smoke:exports && pnpm api:snapshot",
+    "smoke:exports": "node scripts/smoke-exports.mjs",
+    "api:snapshot": "node scripts/check-api-snapshot.mjs",
+    "size": "size-limit",
+    "changeset": "changeset"
+  },
+  "peerDependencies": {
+    "@sockudo/client": "^1",
+    "ai": "^6",
+    "react": "^18 || ^19"
+  },
+  "peerDependenciesMeta": {
+    "ai": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ai-sdk/react": "^3.0.198",
+    "@changesets/cli": "^2.29.7",
+    "@eslint/js": "^9.39.1",
+    "@size-limit/preset-small-lib": "^11.2.0",
+    "@sockudo/client": "^1.3.0",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/node": "^20.19.17",
+    "@types/react": "^19.2.16",
+    "@types/react-dom": "^19.2.3",
+    "@typescript-eslint/eslint-plugin": "^8.48.1",
+    "@typescript-eslint/parser": "^8.48.1",
+    "@vitejs/plugin-react": "^6.0.2",
+    "@vitest/coverage-v8": "4.1.8",
+    "ai": "^6.0.196",
+    "eslint": "^9.39.1",
+    "eslint-import-resolver-typescript": "^4.4.4",
+    "eslint-plugin-import": "^2.32.0",
+    "fast-check": "^4.8.0",
+    "happy-dom": "^20.10.1",
+    "oxfmt": "^0.4.0",
+    "oxlint": "^1.28.0",
+    "prettier": "^3.6.2",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "rimraf": "^6.0.1",
+    "size-limit": "^11.2.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vite": "^8.0.16",
+    "vitest": "^4.0.14",
+    "zod": "^4.4.3"
+  }
+}
