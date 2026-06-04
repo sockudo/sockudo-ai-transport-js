@@ -1,5 +1,5 @@
 /** Sockudo server commit whose AI golden transcripts this SDK consumes. */
-export const SOCKUDO_SERVER_SHA = "254472ed39e7069342de196e70468f782136dd54";
+export const SOCKUDO_SERVER_SHA = "f66434eab44e688d3df42e56d8ebaf9aba6b1575";
 
 /** Relative path to the server golden transcript directory. */
 export const GOLDEN_TRANSCRIPT_RELATIVE_DIR =

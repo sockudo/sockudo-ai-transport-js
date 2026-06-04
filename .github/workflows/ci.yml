@@ -13,7 +13,7 @@ jobs:
     name: Validate SDK (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     env:
-      SOCKUDO_SERVER_REF: 254472ed39e7069342de196e70468f782136dd54
+      SOCKUDO_SERVER_REF: f66434eab44e688d3df42e56d8ebaf9aba6b1575
     strategy:
       fail-fast: true
       matrix:
@@ -91,7 +91,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      SOCKUDO_SERVER_REF: 254472ed39e7069342de196e70468f782136dd54
+      SOCKUDO_SERVER_REF: f66434eab44e688d3df42e56d8ebaf9aba6b1575
       SOCKUDO_URL: http://127.0.0.1:6001
       SOCKUDO_APP_ID: app-id
       SOCKUDO_APP_KEY: app-key

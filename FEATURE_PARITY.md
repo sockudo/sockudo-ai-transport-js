@@ -1,6 +1,6 @@
 # Sockudo AI Transport Feature Parity Receipt
 
-Pinned Sockudo server SHA: `254472ed39e7069342de196e70468f782136dd54`
+Pinned Sockudo server SHA: `f66434eab44e688d3df42e56d8ebaf9aba6b1575`
 
 This receipt is generated from the permanent conformance-suite manifest and is checked by
 `test/conformance/feature-parity.test.ts`.
