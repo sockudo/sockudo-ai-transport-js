@@ -128,12 +128,28 @@ jobs:
         working-directory: sdk
         run: pnpm install --frozen-lockfile
 
+      - name: Install protoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+
       - name: Start Sockudo AI Transport server
         working-directory: sockudo
         run: |
           cargo run -p sockudo --features "v2,ai-transport,redis,postgres" -- --config "${{ matrix.server_config }}" &
-          echo $! > ../sockudo.pid
-          timeout 120 bash -c 'until curl -fsS http://127.0.0.1:6001/ >/dev/null 2>&1; do sleep 2; done'
+          server_pid=$!
+          echo "$server_pid" > ../sockudo.pid
+          deadline=$((SECONDS + 240))
+          until curl -fsS http://127.0.0.1:6001/ >/dev/null 2>&1; do
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              wait "$server_pid"
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Sockudo server did not become ready within 240 seconds"
+              exit 124
+            fi
+            sleep 2
+          done
 
       - name: Run integration tests
         working-directory: sdk
