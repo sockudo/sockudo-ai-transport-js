@@ -12,6 +12,8 @@ jobs:
   validate:
     name: Validate SDK (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    env:
+      SOCKUDO_SERVER_REF: 254472ed39e7069342de196e70468f782136dd54
     strategy:
       fail-fast: true
       matrix:
@@ -30,6 +32,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -43,7 +46,16 @@ jobs:
       - name: Unit tests
         run: pnpm test:unit
 
+      - name: Checkout pinned Sockudo server
+        uses: actions/checkout@v4
+        with:
+          repository: sockudo/sockudo
+          ref: ${{ env.SOCKUDO_SERVER_REF }}
+          path: sockudo
+
       - name: Conformance tests
+        env:
+          SOCKUDO_SERVER_ROOT: ${{ github.workspace }}/sockudo
         run: pnpm test:conformance
 
       - name: Build
