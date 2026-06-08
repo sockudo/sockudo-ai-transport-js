@@ -93,6 +93,71 @@ describe("client transport", () => {
     expect(transport.view.getMessages()).toEqual([]);
   });
 
+  it("rejects with a clear error when server feature flags omit ai-transport", () => {
+    const logs: string[] = [];
+    const client = createMockClient({ clientId: "client-1" });
+    Object.assign(client.connection, {
+      features: ["history", "versioned-messages"],
+    });
+
+    expect(() =>
+      createClientTransport({
+        client,
+        channelName: "chat",
+        codec: testCodec(),
+        api: "https://agent.test/run",
+        idProvider: fixedIds(),
+        fetch: okFetch(),
+        logger: {
+          trace: () => undefined,
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: (message) => logs.push(message),
+          withContext() {
+            return this;
+          },
+        },
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: ErrorCode.ChannelNotReady,
+        statusCode: 501,
+        message:
+          "unable to create client transport; Sockudo server does not advertise the ai-transport feature",
+      }),
+    );
+    expect(logs).toEqual([
+      "unable to create client transport; Sockudo server does not advertise the ai-transport feature",
+    ]);
+  });
+
+  it("accepts clients that advertise ai-transport or cannot expose feature flags yet", () => {
+    expect(() =>
+      createClientTransport({
+        client: withConnectionFeatures(
+          createMockClient({ clientId: "client-1" }),
+          ["ai-transport"],
+        ),
+        channelName: "chat",
+        codec: testCodec(),
+        api: "https://agent.test/run",
+        idProvider: fixedIds(),
+        fetch: okFetch(),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      createClientTransport({
+        client: createMockClient({ clientId: "client-1" }),
+        channelName: "chat",
+        codec: testCodec(),
+        api: "https://agent.test/run",
+        idProvider: fixedIds(),
+        fetch: okFetch(),
+      }),
+    ).not.toThrow();
+  });
+
   it("leaves optimistic state and errors the stream when POST fails", async () => {
     const client = createMockClient({ clientId: "client-1" });
     const channel = client.getMockChannel("chat");
@@ -336,6 +401,14 @@ function output(
       },
     },
   };
+}
+
+function withConnectionFeatures(
+  client: ReturnType<typeof createMockClient>,
+  features: readonly string[],
+): ReturnType<typeof createMockClient> {
+  Object.assign(client.connection, { features });
+  return client;
 }
 
 function testCodec(): Codec<Message, Message, Projection, Message> {

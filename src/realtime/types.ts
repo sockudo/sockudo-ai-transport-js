@@ -55,9 +55,9 @@ export interface InboundMessage {
   extras?: unknown;
   /** Original Sockudo message object. */
   raw: unknown;
-  /** Lazily reads `extras.ai.transport`. */
+  /** Lazily reads AI transport headers. */
   getTransportHeaders(): HeaderMap;
-  /** Lazily reads `extras.ai.codec`. */
+  /** Lazily reads AI codec headers. */
   getCodecHeaders(): HeaderMap;
 }
 

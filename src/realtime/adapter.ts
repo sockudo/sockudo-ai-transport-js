@@ -1,4 +1,9 @@
-import { HEADER_CODEC_MESSAGE_ID, HEADER_EVENT_ID } from "../constants.js";
+import {
+  EVENT_AI_OUTPUT,
+  HEADER_CODEC_MESSAGE_ID,
+  HEADER_EVENT_ID,
+  HEADER_ROLE,
+} from "../constants.js";
 import { ErrorCode, ErrorInfo, toErrorInfo } from "../errors.js";
 import {
   getCodecHeaders,
@@ -372,7 +377,7 @@ export function normalizeInboundMessage(
   let transportHeaders: HeaderMap | undefined;
   let codecHeaders: HeaderMap | undefined;
   const message: InboundMessage = {
-    name: readString(record.name) ?? raw.event,
+    name: readString(record.name) ?? inferAiMutableName(raw) ?? raw.event,
     data: raw.data,
     action: normalizeAction(raw, info),
     messageSerial:
@@ -685,9 +690,15 @@ function normalizeHistoryPage(
 
 function normalizeRawMessage(value: unknown): SockudoRawMessage {
   const record = asRecord(value) ?? {};
+  const nested = asRecord(record.message);
+  const source = nested ?? record;
   return {
-    ...record,
-    event: readString(record.event) ?? readString(record.name) ?? "",
+    ...source,
+    event:
+      readString(source.event) ??
+      readString(source.name) ??
+      readString(record.event_name) ??
+      "",
   };
 }
 
@@ -722,6 +733,17 @@ function normalizeMutation(
     description: mutation.description,
     metadata: mutation.metadata,
   });
+}
+
+function inferAiMutableName(raw: SockudoRawMessage): string | undefined {
+  if (!raw.event.startsWith("sockudo:message.")) {
+    return undefined;
+  }
+  const transport = getTransportHeaders(raw.extras);
+  const codec = getCodecHeaders(raw.extras);
+  return transport[HEADER_ROLE] === "assistant" || Object.keys(codec).length > 0
+    ? EVENT_AI_OUTPUT
+    : undefined;
 }
 
 function normalizeAction(

@@ -29,6 +29,7 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "bench/**/*.ts",
     "test/**/*.ts",
     "scripts/**/*.mjs",
     "*.ts",

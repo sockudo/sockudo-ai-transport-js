@@ -263,6 +263,7 @@ class ViewImpl<TInput, TOutput, TProjection, TMessage>
     }
     this.loadingValue = true;
     this.loadErrorValue = undefined;
+    this.emitUpdate();
     try {
       const target = Math.max(0, limit);
       let revealed = this.drainWithheld(target);
@@ -297,7 +298,6 @@ class ViewImpl<TInput, TOutput, TProjection, TMessage>
         revealed += Math.max(0, after - before);
       }
       this.rebuild();
-      this.emitUpdate();
     } catch (error) {
       this.loadErrorValue = toErrorInfo(error, {
         code: ErrorCode.TransportSendFailed,
@@ -305,6 +305,7 @@ class ViewImpl<TInput, TOutput, TProjection, TMessage>
       });
     } finally {
       this.loadingValue = false;
+      this.emitUpdate();
     }
   }
 

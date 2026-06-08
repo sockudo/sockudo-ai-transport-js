@@ -61,6 +61,40 @@ describe("realtime adapter", () => {
     expect(({} as Record<string, unknown>).pollution).toBeUndefined();
   });
 
+  it("infers ai-output for assistant mutable mutation frames without logical names", () => {
+    const message = normalizeInboundMessage({
+      event: "sockudo:message.update",
+      channel: "chat",
+      data: "hello world",
+      serial: 7,
+      extras: {
+        headers: {
+          "x-sockudo-role": "assistant",
+          "x-sockudo-stream": "true",
+          "x-sockudo-status": "complete",
+          "x-sockudo-codec-type": "text-end",
+          "x-sockudo-codec-message-id": "assistant-1",
+          sockudo_action: "message.update",
+          sockudo_message_serial: "msg-1",
+          sockudo_history_serial: 7,
+        },
+      },
+    });
+
+    expect(message.name).toBe("ai-output");
+    expect(message.action).toBe("update");
+    expect(message.getTransportHeaders()).toMatchObject({
+      role: "assistant",
+      stream: "true",
+      status: "complete",
+      "codec-message-id": "assistant-1",
+    });
+    expect(message.getCodecHeaders()).toMatchObject({
+      type: "text-end",
+      "message-id": "assistant-1",
+    });
+  });
+
   it("compares unsafe integer serial strings as integers", () => {
     expect(compareSerial("9007199254740993", "9007199254740994")).toBe(-1);
     expect(compareSerial("9007199254740994", "9007199254740993")).toBe(1);
@@ -172,6 +206,59 @@ describe("header utilities", () => {
         },
       }),
     ).toEqual({ valid: "yes" });
+  });
+
+  it("maps Sockudo x-sockudo flat headers into transport and codec tiers", () => {
+    const extras = {
+      headers: {
+        "x-sockudo-turn-id": "turn-1",
+        "x-sockudo-client-id": "client-1",
+        "x-sockudo-role": "assistant",
+        "x-sockudo-status": "streaming",
+        "x-sockudo-stream": true,
+        "x-sockudo-turn-continue": { invalid: true },
+        "x-sockudo-stream-id": "text:msg-1:text",
+        "x-sockudo-codec-message-id": "msg-1",
+        "x-sockudo-codec-type": "text-delta",
+        "x-sockudo-codec-id": "text",
+        "x-sockudo-codec-provider-executed": 1,
+        "x-sockudo-tool-call-id": "tool-1",
+        ignored: "value",
+      },
+    };
+
+    expect(getTransportHeaders(extras)).toEqual({
+      "turn-id": "turn-1",
+      "turn-client-id": "client-1",
+      role: "assistant",
+      status: "streaming",
+      stream: "true",
+      "stream-id": "text:msg-1:text",
+      "codec-message-id": "msg-1",
+    });
+    expect(getCodecHeaders(extras)).toEqual({
+      "message-id": "msg-1",
+      type: "text-delta",
+      id: "text",
+      "provider-executed": "1",
+      "tool-call-id": "tool-1",
+    });
+  });
+
+  it("lets extras.ai override x-sockudo fallback headers", () => {
+    const extras = {
+      headers: {
+        "x-sockudo-turn-id": "fallback-turn",
+        "x-sockudo-codec-type": "text-delta",
+      },
+      ai: {
+        transport: { "turn-id": "ai-turn" },
+        codec: { type: "reasoning-delta" },
+      },
+    };
+
+    expect(getTransportHeaders(extras)["turn-id"]).toBe("ai-turn");
+    expect(getCodecHeaders(extras).type).toBe("reasoning-delta");
   });
 });
 

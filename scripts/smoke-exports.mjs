@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+const packageJson = require("../package.json");
 
 const entrypoints = [
   "@sockudo/ai-transport",
@@ -13,7 +14,10 @@ for (const entrypoint of entrypoints) {
   const esmModule = await import(entrypoint);
   const cjsModule = require(entrypoint);
 
-  if (esmModule.version !== "0.0.0" || cjsModule.version !== "0.0.0") {
+  if (
+    esmModule.version !== packageJson.version ||
+    cjsModule.version !== packageJson.version
+  ) {
     throw new Error(`Unexpected version export from ${entrypoint}`);
   }
 }
