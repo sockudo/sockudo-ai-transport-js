@@ -29,6 +29,11 @@ describe("feature parity receipt", () => {
         "Chaos-lite websocket drop stages",
         "Clock skew serial determinism",
         "Slow-consumer stream backpressure",
+        "Concepts: sessions, turns, transport, codec, tree",
+        "Core API surface",
+        "React API surface",
+        "Vercel API surface",
+        "Vercel React API surface",
       ]
     `);
   });

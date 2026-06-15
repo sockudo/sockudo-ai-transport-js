@@ -147,7 +147,7 @@ function foldOutput(
         approval: {
           approved: false,
           ...(chunk.approvalId !== undefined
-            ? { approvalId: chunk.approvalId }
+            ? { id: chunk.approvalId, approvalId: chunk.approvalId }
             : {}),
         },
       });
@@ -389,7 +389,7 @@ function applyToolApprovalResponse(
     approval: {
       approved: event.approved,
       ...(event.approvalId !== undefined
-        ? { approvalId: event.approvalId }
+        ? { id: event.approvalId, approvalId: event.approvalId }
         : {}),
       ...(event.reason !== undefined ? { reason: event.reason } : {}),
     },

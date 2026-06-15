@@ -59,6 +59,8 @@ export namespace AI {
 
   /** Approval payload stored on dynamic tool parts. */
   export interface ToolApproval {
+    /** Vercel UI approval id. */
+    id?: string;
     /** Approval id. */
     approvalId?: string;
     /** Whether the tool call was approved. */

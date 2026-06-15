@@ -17,11 +17,10 @@ import type {
 } from "../../realtime/index.js";
 import {
   buildTransportHeaders,
-  mergeHeaders,
   stripUndefined,
   type HeaderMap,
 } from "../../utils.js";
-import type { Codec, DecodedEvent } from "../codec/index.js";
+import type { Codec, DecodedBatch, DecodedEvent } from "../codec/index.js";
 import { createConversationTree, type ConversationTree } from "./tree.js";
 import { createView, type View, type ViewSendExecutor } from "./view.js";
 import {
@@ -281,6 +280,10 @@ class DefaultClientTransport<TInput, TOutput, TProjection, TMessage>
     this.logger = (
       options.logger ?? makeLogger({ logLevel: LogLevel.Silent })
     ).withContext({ component: "ClientTransport" });
+    assertAiTransportFeature(
+      readConnectionFeatures(options.client),
+      this.logger,
+    );
     this.idProvider = options.idProvider ?? createDefaultInvocationIdProvider();
     this.decoder = options.codec.createDecoder();
     this.fetchFn = options.fetch ?? globalThis.fetch.bind(globalThis);
@@ -704,9 +707,7 @@ class DefaultClientTransport<TInput, TOutput, TProjection, TMessage>
         return;
       }
       const batch = this.decoder.decode(message);
-      const folded = [...batch.inputs, ...batch.outputs] as DecodedEvent<
-        TInput | TOutput
-      >[];
+      const folded = decodedForFold<TInput, TOutput>(batch);
       if (folded.length > 0) {
         this.tree.applyMessage(
           folded,
@@ -1054,12 +1055,63 @@ function normalizeProvider<T extends Record<string, unknown>>(
   return () => value ?? ({} as T);
 }
 
+function assertAiTransportFeature(
+  features: readonly string[] | undefined,
+  logger: Logger,
+): void {
+  if (features === undefined) {
+    return;
+  }
+  if (features.includes("ai-transport")) {
+    return;
+  }
+  const error = new ErrorInfo({
+    code: ErrorCode.ChannelNotReady,
+    statusCode: 501,
+    message:
+      "unable to create client transport; Sockudo server does not advertise the ai-transport feature",
+    detail: { requiredFeature: "ai-transport", features },
+  });
+  logger.error(error.message, {
+    code: error.code,
+    requiredFeature: "ai-transport",
+    advertisedFeatures: features,
+  });
+  throw error;
+}
+
+function readConnectionFeatures(
+  client: ClientLike | undefined,
+): readonly string[] | undefined {
+  const connection = client?.connection as
+    | (ClientLike["connection"] & { features?: unknown })
+    | undefined;
+  if (!Array.isArray(connection?.features)) {
+    return undefined;
+  }
+  return connection.features.filter((feature) => typeof feature === "string");
+}
+
 function decodedEvent<TEvent>(
   event: TEvent,
   messageId: string,
   serial: string | number,
 ): DecodedEvent<TEvent> {
   return { event, messageId, meta: { serial, messageId } };
+}
+
+function decodedForFold<TInput, TOutput>(
+  batch: DecodedBatch<TInput, TOutput>,
+): readonly DecodedEvent<TInput | TOutput>[] {
+  if (batch.inputs.length === 0) {
+    return batch.outputs;
+  }
+  if (batch.outputs.length === 0) {
+    return batch.inputs;
+  }
+  return [...batch.inputs, ...batch.outputs] as DecodedEvent<
+    TInput | TOutput
+  >[];
 }
 
 function messageIdOf(message: unknown): string | undefined {
@@ -1086,20 +1138,14 @@ function cancelHeaders(
     return buildTransportHeaders({ turnId: filter.turnId });
   }
   if ("clientId" in filter && filter.clientId) {
-    return mergeHeaders(
-      buildTransportHeaders({ turnClientId: filter.clientId }),
-      { filter: "clientId" },
-    );
+    return buildTransportHeaders({ turnClientId: filter.clientId });
   }
   if ("own" in filter && filter.own) {
-    return mergeHeaders(
-      buildTransportHeaders(
-        clientId === undefined ? {} : { inputClientId: clientId },
-      ),
-      { filter: "own" },
+    return buildTransportHeaders(
+      clientId === undefined ? {} : { inputClientId: clientId },
     );
   }
-  return { filter: "all" };
+  return buildTransportHeaders({});
 }
 
 function missingChannel(): ChannelLike {

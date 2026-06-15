@@ -3,16 +3,30 @@ import { createHash, createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  jsonSchema,
+  stepCountIs,
+  streamText,
+  tool,
+} from "ai";
 import { createServer as createViteServer } from "vite";
-import { createSockudoRealtimeClient } from "@sockudo/ai-transport";
+import { adaptSockudoClient } from "@sockudo/ai-transport";
+import {
+  OPENAI_COMPATIBLE_PROVIDER_BASE_URLS,
+  createOpenAICompatibleProvider,
+  runDirectLlmTurn,
+} from "@sockudo/ai-transport/providers";
 import {
   createServerTransport,
   vercelTurnEndReason,
 } from "@sockudo/ai-transport/vercel";
+import Sockudo, {
+  getMutableMessageInfo,
+} from "../../client-sdks/sockudo-js/dist/node/sockudo.js";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
-const sockudoRoot = resolve(rootDir, "../../sockudo");
+const sockudoRoot = resolve(rootDir, "../..");
 await loadEnv(resolve(sockudoRoot, ".env"));
 
 if (!process.env.AI_GATEWAY_API_KEY && process.env.VERCEL_API_KEY) {
@@ -26,7 +40,41 @@ const config = {
   channelName: process.env.SOCKUDO_CHANNEL_NAME ?? "private-ai-demo-final",
   host: process.env.SOCKUDO_HOST ?? "127.0.0.1",
   port: Number(process.env.SOCKUDO_PORT ?? "6001"),
-  model: process.env.SOCKUDO_DEMO_MODEL ?? "openai/gpt-4.1-mini",
+  provider: process.env.SOCKUDO_DEMO_PROVIDER,
+  providerBaseUrl: process.env.SOCKUDO_DEMO_BASE_URL,
+  providerApiKey: process.env.SOCKUDO_DEMO_API_KEY,
+  model:
+    process.env.SOCKUDO_DEMO_MODEL ??
+    (process.env.SOCKUDO_DEMO_PROVIDER === "ollama"
+      ? "qwen:latest"
+      : "openai/gpt-4.1-mini"),
+};
+let publishCounter = 0;
+const directProvider = createDemoDirectProvider();
+
+const demoTools = {
+  demoApproval: tool({
+    description:
+      "Returns a deterministic approval-gated result for the Sockudo AI Transport demo.",
+    inputSchema: jsonSchema({
+      type: "object",
+      properties: {
+        topic: {
+          type: "string",
+          description: "The short topic to approve.",
+        },
+      },
+      required: ["topic"],
+      additionalProperties: false,
+    }),
+    needsApproval: true,
+    execute: ({ topic }) => ({
+      approved: true,
+      topic: typeof topic === "string" ? topic : "demo transport check",
+      result:
+        "Approved demo tool output delivered through Sockudo AI Transport.",
+    }),
+  }),
 };
 
 const vite = await createViteServer({
@@ -36,8 +84,8 @@ const vite = await createViteServer({
   appType: "spa",
 });
 
-const realtimeClient = await createSockudoRealtimeClient(config.appKey, {
-  clientOptions: {
+const realtimeClient = adaptSockudoClient(
+  new Sockudo(config.appKey, {
     cluster: "local",
     forceTLS: false,
     enabledTransports: ["ws"],
@@ -55,8 +103,9 @@ const realtimeClient = await createSockudoRealtimeClient(config.appKey, {
     versionedMessages: {
       endpoint: "http://127.0.0.1:5173/api/versioned-messages",
     },
-  },
-});
+  }),
+  { mutableMessageInfoReader: getMutableMessageInfo },
+);
 
 const serverTransport = createServerTransport({
   client: realtimeClient,
@@ -129,6 +178,7 @@ server.listen(5173, "127.0.0.1", () => {
     port: config.port,
     channelName: config.channelName,
     model: config.model,
+    provider: config.provider ?? "vercel-ai-gateway",
   });
 });
 
@@ -172,18 +222,44 @@ async function handleChat(request, response) {
 }
 
 async function runTurn(turn, body) {
+  if (directProvider) {
+    const messages = normalizeMessages(body);
+    await runDirectLlmTurn(turn, directProvider, {
+      model: config.model,
+      messages: toOpenAICompatibleMessages(messages),
+      prompt: latestUserText(messages),
+      maxOutputTokens: 80,
+      temperature: 0,
+    });
+    return;
+  }
+
   await turn.start();
 
-  const messages = normalizeMessages(body);
+  const useDemoTools = body.demoAction === "tool-approval";
+  const messages = normalizeMessages(body, { preserveTools: useDemoTools });
   const modelMessages = await convertToModelMessages(messages, {
     ignoreIncompleteToolCalls: true,
+    ...(useDemoTools ? { tools: demoTools } : {}),
   });
+  const awaitingApproval = useDemoTools && !hasDemoToolApproval(messages);
   const result = streamText({
     model: config.model,
-    system:
-      "You are a concise assistant used to verify Sockudo AI Transport realtime streaming. Answer the user's latest request directly in one or two short sentences. Do not repeat phrases, restate the transport name unless asked, or continue after the answer is complete.",
+    system: useDemoTools
+      ? "You are a concise assistant used to verify Sockudo AI Transport tool approval. First call the demoApproval tool with topic 'demo transport check'. After the approved tool output is available, answer in one short sentence that includes the tool result."
+      : "You are a concise assistant used to verify Sockudo AI Transport realtime streaming. Answer the user's latest request directly in one or two short sentences. Do not repeat phrases, restate the transport name unless asked, or continue after the answer is complete.",
     messages: modelMessages,
-    maxOutputTokens: 120,
+    ...(useDemoTools
+      ? {
+          tools: demoTools,
+          toolChoice: awaitingApproval
+            ? { type: "tool", toolName: "demoApproval" }
+            : "auto",
+          stopWhen: stepCountIs(3),
+        }
+      : {}),
+    maxOutputTokens: 80,
+    temperature: 0,
   });
   const uiStream = result.toUIMessageStream({
     originalMessages: messages,
@@ -191,6 +267,86 @@ async function runTurn(turn, body) {
   const pipeResult = await turn.streamResponse(uiStream);
   const reason = await vercelTurnEndReason(pipeResult, result.finishReason);
   await turn.end(reason);
+}
+
+function createDemoDirectProvider() {
+  if (!config.provider && !config.providerBaseUrl) {
+    return undefined;
+  }
+  const options = {
+    provider: config.provider ?? "openai",
+    model: config.model,
+  };
+  if (config.providerBaseUrl) {
+    options.baseURL = config.providerBaseUrl;
+  }
+  if (config.providerApiKey) {
+    options.apiKey = config.providerApiKey;
+  }
+  if (!(options.provider in OPENAI_COMPATIBLE_PROVIDER_BASE_URLS)) {
+    throw new Error(`unsupported SOCKUDO_DEMO_PROVIDER: ${options.provider}`);
+  }
+  return createOpenAICompatibleProvider(options);
+}
+
+function toOpenAICompatibleMessages(messages) {
+  const items = messages
+    .map((message) => ({
+      role: message.role,
+      content: message.parts
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .filter(Boolean)
+        .join("\n"),
+    }))
+    .filter((message) => message.content.length > 0);
+  return [
+    {
+      role: "system",
+      content:
+        "You are a test assistant for a realtime AI transport demo. Follow the user's latest instruction directly. Do not introduce yourself, do not ask how you can help, and do not write customer-support greetings.",
+    },
+    ...items,
+  ];
+}
+
+function latestUserText(messages) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message.role !== "user") {
+      continue;
+    }
+    const text = message.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+    if (text) {
+      return text;
+    }
+  }
+  return "Reply with exactly: Ollama is connected through Sockudo AI Transport.";
+}
+
+function hasDemoToolApproval(messages) {
+  return messages.some((message) =>
+    message.parts.some((part) => {
+      if (!part || typeof part !== "object") {
+        return false;
+      }
+      if (
+        part.toolName !== "demoApproval" &&
+        !String(part.type).endsWith("demoApproval")
+      ) {
+        return false;
+      }
+      const approval = part.approval;
+      return (
+        approval !== null &&
+        typeof approval === "object" &&
+        typeof approval.approved === "boolean"
+      );
+    }),
+  );
 }
 
 async function handleVersionedMessages(request, response) {
@@ -211,7 +367,7 @@ async function handleVersionedMessages(request, response) {
           channel,
           data: encodePublishData(body.data),
           extras: normalizeExtras(body.extras),
-          message_id: requireString(body.messageId, "messageId"),
+          message_id: nextPublishId(requireString(body.messageId, "messageId")),
           client_id: optionalString(body.clientId),
           socket_id: optionalString(body.socketId),
           op_id: optionalString(body.opId),
@@ -229,7 +385,9 @@ async function handleVersionedMessages(request, response) {
       const sockudoResponse = await sockudoRequest(
         "POST",
         `/apps/${config.appId}/channels/${encodeURIComponent(channel)}/messages/${encodeURIComponent(messageSerial)}/${
-          body.data === "" ? "update" : "append"
+          body.data === "" || body.data === null || body.data === undefined
+            ? "update"
+            : "append"
         }`,
         mutationBody(body),
       );
@@ -293,14 +451,14 @@ function channelAuth(socketId, channelName) {
   return { auth: `${config.appKey}:${signature}` };
 }
 
-function normalizeMessages(body) {
+function normalizeMessages(body, options = {}) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
-  const includeHistory = process.env.SOCKUDO_DEMO_INCLUDE_HISTORY === "true";
+  const includeHistory = process.env.SOCKUDO_DEMO_INCLUDE_HISTORY !== "false";
   const history =
     includeHistory && Array.isArray(body.history) ? body.history : [];
   return [...history, ...messages]
     .filter(isUiMessage)
-    .map(sanitizeUiMessage)
+    .map((message) => sanitizeUiMessage(message, options))
     .filter(Boolean)
     .slice(-12);
 }
@@ -314,12 +472,12 @@ function isUiMessage(value) {
   );
 }
 
-function sanitizeUiMessage(message) {
+function sanitizeUiMessage(message, options) {
   if (message.role !== "user" && message.role !== "assistant") {
     return undefined;
   }
   const parts = message.parts
-    .map((part) => sanitizePart(part, message.role))
+    .map((part) => sanitizePart(part, message.role, options))
     .filter(Boolean);
   if (parts.length === 0) {
     return undefined;
@@ -331,9 +489,11 @@ function sanitizeUiMessage(message) {
   };
 }
 
-function sanitizePart(part, role) {
+function sanitizePart(part, role, options) {
   if (!part || typeof part !== "object" || part.type !== "text") {
-    return undefined;
+    return options.preserveTools && role === "assistant"
+      ? sanitizeToolPart(part)
+      : undefined;
   }
   const text = typeof part.text === "string" ? part.text.trim() : "";
   if (!text) {
@@ -343,6 +503,76 @@ function sanitizePart(part, role) {
     type: "text",
     text: clampText(role === "assistant" ? squashRepeatedLines(text) : text),
   };
+}
+
+function sanitizeToolPart(part) {
+  if (!part || typeof part !== "object") {
+    return undefined;
+  }
+  const type = typeof part.type === "string" ? part.type : "";
+  if (type !== "dynamic-tool" && !type.startsWith("tool-")) {
+    return undefined;
+  }
+  const toolName =
+    typeof part.toolName === "string"
+      ? part.toolName
+      : type.startsWith("tool-")
+        ? type.slice("tool-".length)
+        : undefined;
+  const toolCallId =
+    typeof part.toolCallId === "string" ? part.toolCallId : undefined;
+  const state = typeof part.state === "string" ? part.state : undefined;
+  if (!toolCallId || !isAllowedToolState(state)) {
+    return undefined;
+  }
+  return compact({
+    type,
+    toolName,
+    toolCallId,
+    state,
+    input: part.input,
+    output: part.output,
+    errorText:
+      typeof part.errorText === "string"
+        ? clampText(part.errorText)
+        : undefined,
+    approval: sanitizeApproval(part.approval),
+  });
+}
+
+function sanitizeApproval(approval) {
+  if (!approval || typeof approval !== "object") {
+    return undefined;
+  }
+  const id =
+    typeof approval.id === "string"
+      ? approval.id
+      : typeof approval.approvalId === "string"
+        ? approval.approvalId
+        : undefined;
+  return compact({
+    id,
+    approvalId:
+      typeof approval.approvalId === "string" ? approval.approvalId : id,
+    approved:
+      typeof approval.approved === "boolean" ? approval.approved : undefined,
+    reason:
+      typeof approval.reason === "string"
+        ? clampText(approval.reason)
+        : undefined,
+  });
+}
+
+function isAllowedToolState(state) {
+  return (
+    state === "input-streaming" ||
+    state === "input-available" ||
+    state === "approval-requested" ||
+    state === "approval-responded" ||
+    state === "output-available" ||
+    state === "output-error" ||
+    state === "output-denied"
+  );
 }
 
 function squashRepeatedLines(text) {
@@ -433,7 +663,7 @@ async function sockudoRequest(method, pathWithQuery, body) {
 
 function mutationBody(body) {
   return compact({
-    data: body.data,
+    ...(body.data !== undefined ? { data: body.data } : {}),
     name: body.name,
     extras: normalizeExtras(body.extras),
     clear_fields: body.clearFields,
@@ -468,6 +698,11 @@ function encodePublishData(data) {
     return data;
   }
   return JSON.stringify(data ?? null);
+}
+
+function nextPublishId(base) {
+  publishCounter += 1;
+  return `${base}:${Date.now().toString(36)}:${publishCounter.toString(36)}`;
 }
 
 function normalizeAck(payload, fallbackMessageSerial) {

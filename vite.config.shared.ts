@@ -8,8 +8,12 @@ const rootDir = dirname(fileURLToPath(import.meta.url));
 const globals = {
   "@sockudo/client": "Sockudo",
   "@sockudo/client/react": "SockudoReact",
+  "@sockudo/client/vue": "SockudoVue",
   ai: "AI",
   react: "React",
+  svelte: "Svelte",
+  "svelte/store": "SvelteStore",
+  vue: "Vue",
 } as const;
 
 export interface LibraryEntry {
@@ -40,7 +44,16 @@ export function createLibraryConfig(entry: LibraryEntry): UserConfig {
       },
       outDir: "dist",
       rollupOptions: {
-        external: ["@sockudo/client", "@sockudo/client/react", "ai", "react"],
+        external: [
+          "@sockudo/client",
+          "@sockudo/client/react",
+          "@sockudo/client/vue",
+          "ai",
+          "react",
+          "svelte",
+          "svelte/store",
+          "vue",
+        ],
         output: {
           globals,
           exports: "named",
