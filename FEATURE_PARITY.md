@@ -30,5 +30,10 @@ waiver; there are no waivers for `0.1.0`.
 | Concepts: sessions, turns, transport, codec, tree      | docs/concepts                               | ✅     |
 | Core API surface                                       | etc/api-snapshot.d.ts                       | ✅     |
 | React API surface                                      | etc/api-snapshot.d.ts                       | ✅     |
+| Vue API surface                                        | etc/api-snapshot.d.ts                       | ✅     |
+| Svelte API surface                                     | etc/api-snapshot.d.ts                       | ✅     |
 | Vercel API surface                                     | etc/api-snapshot.d.ts                       | ✅     |
 | Vercel React API surface                               | etc/api-snapshot.d.ts                       | ✅     |
+| Vercel Vue API surface                                 | etc/api-snapshot.d.ts                       | ✅     |
+| Vercel Svelte API surface                              | etc/api-snapshot.d.ts                       | ✅     |
+| Direct provider adapters                               | src/providers/index.test.ts                 | ✅     |

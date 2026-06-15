@@ -10,7 +10,6 @@
 ## Additional Codecs
 
 - LangChain message codec.
-- OpenAI raw responses/events codec.
 - Provider-specific metadata adapters that preserve opaque codec headers.
 
 ## Runtime Validation

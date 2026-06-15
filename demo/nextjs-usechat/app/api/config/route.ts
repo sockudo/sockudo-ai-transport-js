@@ -1,4 +1,4 @@
-import { config } from "../_lib/sockudo";
+import { config } from "../_lib/config";
 
 export function GET(): Response {
   return Response.json({

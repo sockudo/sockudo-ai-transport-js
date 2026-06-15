@@ -28,6 +28,16 @@
       "import": "./dist/react/index.js",
       "require": "./dist/react/index.umd.cjs"
     },
+    "./vue": {
+      "types": "./dist/vue/index.d.ts",
+      "import": "./dist/vue/index.js",
+      "require": "./dist/vue/index.umd.cjs"
+    },
+    "./svelte": {
+      "types": "./dist/svelte/index.d.ts",
+      "import": "./dist/svelte/index.js",
+      "require": "./dist/svelte/index.umd.cjs"
+    },
     "./vercel": {
       "types": "./dist/vercel/index.d.ts",
       "import": "./dist/vercel/index.js",
@@ -37,6 +47,21 @@
       "types": "./dist/vercel/react/index.d.ts",
       "import": "./dist/vercel/react/index.js",
       "require": "./dist/vercel/react/index.umd.cjs"
+    },
+    "./vercel/vue": {
+      "types": "./dist/vercel/vue/index.d.ts",
+      "import": "./dist/vercel/vue/index.js",
+      "require": "./dist/vercel/vue/index.umd.cjs"
+    },
+    "./vercel/svelte": {
+      "types": "./dist/vercel/svelte/index.d.ts",
+      "import": "./dist/vercel/svelte/index.js",
+      "require": "./dist/vercel/svelte/index.umd.cjs"
+    },
+    "./providers": {
+      "types": "./dist/providers/index.d.ts",
+      "import": "./dist/providers/index.js",
+      "require": "./dist/providers/index.umd.cjs"
     },
     "./package.json": "./package.json"
   },
@@ -55,7 +80,7 @@
     "bench": "pnpm build && node --expose-gc ./node_modules/vitest/vitest.mjs run --config bench/vitest.config.ts",
     "bench:regression": "pnpm bench",
     "build": "pnpm clean && pnpm build:types && pnpm build:js",
-    "build:js": "vite build --config vite.config.ts && vite build --config vite.config.react.ts && vite build --config vite.config.vercel.ts && vite build --config vite.config.vercel-react.ts",
+    "build:js": "vite build --config vite.config.ts && vite build --config vite.config.react.ts && vite build --config vite.config.vue.ts && vite build --config vite.config.svelte.ts && vite build --config vite.config.vercel.ts && vite build --config vite.config.vercel-react.ts && vite build --config vite.config.vercel-vue.ts && vite build --config vite.config.vercel-svelte.ts && vite build --config vite.config.providers.ts",
     "build:types": "tsc -p tsconfig.build.json",
     "demo": "pnpm --filter @sockudo/ai-transport-demo-nextjs-usechat dev",
     "demo:build": "pnpm --filter @sockudo/ai-transport-demo-nextjs-usechat build && pnpm --filter @sockudo/ai-transport-demo-nextjs-core-sdk build && pnpm --filter @sockudo/ai-transport-demo-node-agent build",
@@ -88,20 +113,46 @@
     "changeset": "changeset"
   },
   "peerDependencies": {
+    "@ai-sdk/svelte": "^4",
+    "@ai-sdk/vue": "^3",
+    "@anthropic-ai/sdk": "^0.103",
     "@sockudo/client": "^1",
     "ai": "^6",
-    "react": "^18 || ^19"
+    "openai": "^6",
+    "react": "^18 || ^19",
+    "svelte": "^5",
+    "vue": "^3"
   },
   "peerDependenciesMeta": {
+    "@ai-sdk/svelte": {
+      "optional": true
+    },
+    "@ai-sdk/vue": {
+      "optional": true
+    },
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
     "ai": {
       "optional": true
     },
+    "openai": {
+      "optional": true
+    },
     "react": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "vue": {
       "optional": true
     }
   },
   "devDependencies": {
     "@ai-sdk/react": "^3.0.198",
+    "@ai-sdk/svelte": "^4.0.198",
+    "@ai-sdk/vue": "^3.0.198",
     "@changesets/cli": "^2.29.7",
     "@eslint/js": "^9.39.1",
     "@playwright/test": "^1.60.0",
@@ -129,12 +180,14 @@
     "react-dom": "^19.2.7",
     "rimraf": "^6.0.1",
     "size-limit": "^11.2.0",
+    "svelte": "^5.56.3",
     "typedoc": "^0.28.14",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.48.1",
     "verdaccio": "^6.7.2",
     "vite": "^8.0.16",
     "vitest": "^4.0.14",
+    "vue": "^3.5.35",
     "zod": "^4.4.3"
   }
 }

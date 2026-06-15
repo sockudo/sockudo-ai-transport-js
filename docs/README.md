@@ -9,6 +9,9 @@ AI Transport wire protocol. Parity status is tracked in
 - Vercel `useChat`: [`../demo/nextjs-usechat`](../demo/nextjs-usechat)
 - Core SDK: [`../demo/nextjs-core-sdk`](../demo/nextjs-core-sdk)
 - Standalone Node agent: [`../demo/node-agent`](../demo/node-agent)
+- Vue composables: `@sockudo/ai-transport/vue` and `@sockudo/ai-transport/vercel/vue`
+- Svelte stores: `@sockudo/ai-transport/svelte` and `@sockudo/ai-transport/vercel/svelte`
+- Direct providers: `@sockudo/ai-transport/providers`
 
 Run the default chat demo:
 
@@ -27,6 +30,7 @@ make demo
 ## Guides
 
 - [Custom codec](guides/custom-codec.md)
+- [Direct providers](guides/direct-providers.md)
 - [Errors](guides/errors.md)
 - [Troubleshooting](guides/troubleshooting.md)
 - [Generated snippets](snippets/generated.md)

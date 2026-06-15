@@ -5,7 +5,7 @@ Source of truth: `plans/ai-transport/02-sdk-prompts.md` section 1 and
 
 | Surface                  | Sockudo 0.1 status | Notes                                                          |
 | ------------------------ | ------------------ | -------------------------------------------------------------- |
-| Entry points             | ✅                 | `.`, `/react`, `/vercel`, `/vercel/react`                      |
+| Entry points             | ✅                 | `.`, `/react`, `/vue`, `/svelte`, `/vercel/*`, `/providers`    |
 | Realtime substrate       | ✅                 | `@sockudo/client` peer dependency only through `src/realtime/` |
 | Client factory           | ✅                 | `createClientTransport`                                        |
 | Server factory           | ✅                 | `createServerTransport`                                        |
@@ -18,6 +18,9 @@ Source of truth: `plans/ai-transport/02-sdk-prompts.md` section 1 and
 | Codec core               | ✅                 | encoder/decoder/accumulator/lifecycle helpers                  |
 | Vercel helpers           | ✅                 | UIMessage codec, chat transport, turn-end reason               |
 | React helpers            | ✅                 | providers, view hooks, active turns, message sync              |
+| Vue helpers              | ✅                 | composables, view refs, active turns, Vercel chat transport    |
+| Svelte helpers           | ✅                 | stores, view stores, active turns, Vercel chat transport       |
+| Direct provider helpers  | ✅                 | OpenAI SDK, OpenAI-compatible HTTP/SSE, Anthropic SDK          |
 | Error surface            | ✅                 | `ErrorInfo`, `ErrorCode`, `errorInfoIs`                        |
 
 Public API freeze is enforced by `pnpm api:snapshot`.

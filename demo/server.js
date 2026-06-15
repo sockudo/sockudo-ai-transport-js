@@ -13,15 +13,20 @@ import {
 import { createServer as createViteServer } from "vite";
 import { adaptSockudoClient } from "@sockudo/ai-transport";
 import {
+  OPENAI_COMPATIBLE_PROVIDER_BASE_URLS,
+  createOpenAICompatibleProvider,
+  runDirectLlmTurn,
+} from "@sockudo/ai-transport/providers";
+import {
   createServerTransport,
   vercelTurnEndReason,
 } from "@sockudo/ai-transport/vercel";
 import Sockudo, {
   getMutableMessageInfo,
-} from "../../sockudo/client-sdks/sockudo-js/dist/node/sockudo.js";
+} from "../../client-sdks/sockudo-js/dist/node/sockudo.js";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
-const sockudoRoot = resolve(rootDir, "../../sockudo");
+const sockudoRoot = resolve(rootDir, "../..");
 await loadEnv(resolve(sockudoRoot, ".env"));
 
 if (!process.env.AI_GATEWAY_API_KEY && process.env.VERCEL_API_KEY) {
@@ -35,9 +40,17 @@ const config = {
   channelName: process.env.SOCKUDO_CHANNEL_NAME ?? "private-ai-demo-final",
   host: process.env.SOCKUDO_HOST ?? "127.0.0.1",
   port: Number(process.env.SOCKUDO_PORT ?? "6001"),
-  model: process.env.SOCKUDO_DEMO_MODEL ?? "openai/gpt-4.1-mini",
+  provider: process.env.SOCKUDO_DEMO_PROVIDER,
+  providerBaseUrl: process.env.SOCKUDO_DEMO_BASE_URL,
+  providerApiKey: process.env.SOCKUDO_DEMO_API_KEY,
+  model:
+    process.env.SOCKUDO_DEMO_MODEL ??
+    (process.env.SOCKUDO_DEMO_PROVIDER === "ollama"
+      ? "qwen:latest"
+      : "openai/gpt-4.1-mini"),
 };
 let publishCounter = 0;
+const directProvider = createDemoDirectProvider();
 
 const demoTools = {
   demoApproval: tool({
@@ -165,6 +178,7 @@ server.listen(5173, "127.0.0.1", () => {
     port: config.port,
     channelName: config.channelName,
     model: config.model,
+    provider: config.provider ?? "vercel-ai-gateway",
   });
 });
 
@@ -208,6 +222,18 @@ async function handleChat(request, response) {
 }
 
 async function runTurn(turn, body) {
+  if (directProvider) {
+    const messages = normalizeMessages(body);
+    await runDirectLlmTurn(turn, directProvider, {
+      model: config.model,
+      messages: toOpenAICompatibleMessages(messages),
+      prompt: latestUserText(messages),
+      maxOutputTokens: 80,
+      temperature: 0,
+    });
+    return;
+  }
+
   await turn.start();
 
   const useDemoTools = body.demoAction === "tool-approval";
@@ -232,7 +258,8 @@ async function runTurn(turn, body) {
           stopWhen: stepCountIs(3),
         }
       : {}),
-    maxOutputTokens: 120,
+    maxOutputTokens: 80,
+    temperature: 0,
   });
   const uiStream = result.toUIMessageStream({
     originalMessages: messages,
@@ -240,6 +267,64 @@ async function runTurn(turn, body) {
   const pipeResult = await turn.streamResponse(uiStream);
   const reason = await vercelTurnEndReason(pipeResult, result.finishReason);
   await turn.end(reason);
+}
+
+function createDemoDirectProvider() {
+  if (!config.provider && !config.providerBaseUrl) {
+    return undefined;
+  }
+  const options = {
+    provider: config.provider ?? "openai",
+    model: config.model,
+  };
+  if (config.providerBaseUrl) {
+    options.baseURL = config.providerBaseUrl;
+  }
+  if (config.providerApiKey) {
+    options.apiKey = config.providerApiKey;
+  }
+  if (!(options.provider in OPENAI_COMPATIBLE_PROVIDER_BASE_URLS)) {
+    throw new Error(`unsupported SOCKUDO_DEMO_PROVIDER: ${options.provider}`);
+  }
+  return createOpenAICompatibleProvider(options);
+}
+
+function toOpenAICompatibleMessages(messages) {
+  const items = messages
+    .map((message) => ({
+      role: message.role,
+      content: message.parts
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .filter(Boolean)
+        .join("\n"),
+    }))
+    .filter((message) => message.content.length > 0);
+  return [
+    {
+      role: "system",
+      content:
+        "You are a test assistant for a realtime AI transport demo. Follow the user's latest instruction directly. Do not introduce yourself, do not ask how you can help, and do not write customer-support greetings.",
+    },
+    ...items,
+  ];
+}
+
+function latestUserText(messages) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message.role !== "user") {
+      continue;
+    }
+    const text = message.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+    if (text) {
+      return text;
+    }
+  }
+  return "Reply with exactly: Ollama is connected through Sockudo AI Transport.";
 }
 
 function hasDemoToolApproval(messages) {
@@ -578,7 +663,7 @@ async function sockudoRequest(method, pathWithQuery, body) {
 
 function mutationBody(body) {
   return compact({
-    data: body.data ?? "",
+    ...(body.data !== undefined ? { data: body.data } : {}),
     name: body.name,
     extras: normalizeExtras(body.extras),
     clear_fields: body.clearFields,

@@ -10,3 +10,4 @@ bench/.generated/
 .env
 .env.*
 !.env.example
+/

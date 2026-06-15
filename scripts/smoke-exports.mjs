@@ -6,8 +6,13 @@ const packageJson = require("../package.json");
 const entrypoints = [
   "@sockudo/ai-transport",
   "@sockudo/ai-transport/react",
+  "@sockudo/ai-transport/vue",
+  "@sockudo/ai-transport/svelte",
   "@sockudo/ai-transport/vercel",
   "@sockudo/ai-transport/vercel/react",
+  "@sockudo/ai-transport/vercel/vue",
+  "@sockudo/ai-transport/vercel/svelte",
+  "@sockudo/ai-transport/providers",
 ];
 
 for (const entrypoint of entrypoints) {

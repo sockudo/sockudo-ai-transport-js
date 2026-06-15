@@ -3,8 +3,13 @@ import { readFile } from "node:fs/promises";
 const entries = [
   ["core", "dist/index.d.ts"],
   ["react", "dist/react/index.d.ts"],
+  ["vue", "dist/vue/index.d.ts"],
+  ["svelte", "dist/svelte/index.d.ts"],
   ["vercel", "dist/vercel/index.d.ts"],
   ["vercel/react", "dist/vercel/react/index.d.ts"],
+  ["vercel/vue", "dist/vercel/vue/index.d.ts"],
+  ["vercel/svelte", "dist/vercel/svelte/index.d.ts"],
+  ["providers", "dist/providers/index.d.ts"],
 ];
 
 const snapshotPath = "etc/api-snapshot.d.ts";

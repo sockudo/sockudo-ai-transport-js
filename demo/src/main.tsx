@@ -219,7 +219,7 @@ function ChatExperience({
   const conversationRef = useRef<HTMLDivElement>(null);
   const editCounter = useRef(0);
   const [draft, setDraft] = useState(
-    "Say hello over Sockudo AI Transport in one sentence.",
+    "Reply with exactly: Ollama is connected through Sockudo AI Transport.",
   );
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [editDraft, setEditDraft] = useState("");

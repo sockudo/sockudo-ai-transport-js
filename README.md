@@ -19,6 +19,20 @@ React and Vercel helpers use optional peers:
 pnpm add react react-dom ai @ai-sdk/react
 ```
 
+Vue and Svelte helpers use optional peers:
+
+```bash
+pnpm add vue @ai-sdk/vue
+pnpm add svelte @ai-sdk/svelte
+```
+
+Direct provider helpers are structural. Install the SDK you use:
+
+```bash
+pnpm add openai
+pnpm add @anthropic-ai/sdk
+```
+
 ## Quickstart: Vercel `useChat`
 
 The Vercel path mirrors Ably's getting-started flow with Sockudo channel auth, versioned-message
@@ -30,6 +44,16 @@ import { ChatTransportProvider } from "@sockudo/ai-transport/vercel/react";
 
 See `demo/nextjs-usechat` and `docs/snippets/generated.md#usechat-provider`.
 
+## Quickstart: Vue And Svelte
+
+The Vercel-compatible chat transport can be passed to AI SDK Vue/Svelte `useChat` just like the
+React adapter, while Sockudo owns realtime fanout, history, recovery, and branching.
+
+```ts
+import { provideChatTransport } from "@sockudo/ai-transport/vercel/vue";
+import { createChatTransportStore } from "@sockudo/ai-transport/vercel/svelte";
+```
+
 ## Quickstart: Core SDK
 
 The core path uses `TransportProvider`, `useView`, `send`, `edit`, `regenerate`, and multiple branch
@@ -40,6 +64,24 @@ import { TransportProvider, useView } from "@sockudo/ai-transport/react";
 ```
 
 See `demo/nextjs-core-sdk` and `docs/snippets/generated.md#core-provider`.
+
+## Quickstart: Direct Providers
+
+Use `@sockudo/ai-transport/providers` when your agent should call provider SDKs or OpenAI-compatible
+endpoints directly instead of going through AI SDK provider packages.
+
+```ts
+import {
+  createOpenAICompatibleProvider,
+  createOpenAISdkProvider,
+  createAnthropicSdkProvider,
+  runDirectLlmTurn,
+} from "@sockudo/ai-transport/providers";
+```
+
+Built-in OpenAI-compatible presets include OpenAI, OpenRouter, Groq, Together AI, Fireworks,
+DeepSeek, Perplexity, Mistral, xAI, Ollama, and LM Studio. OpenAI SDK Chat Completions, OpenAI SDK
+Responses, and Anthropic SDK Messages streams are adapted into Sockudo/Vercel UI message chunks.
 
 ## Run Demos
 
@@ -56,8 +98,13 @@ The cold path is designed to reach a working chat in under 15 minutes on a machi
 
 - `@sockudo/ai-transport`
 - `@sockudo/ai-transport/react`
+- `@sockudo/ai-transport/vue`
+- `@sockudo/ai-transport/svelte`
 - `@sockudo/ai-transport/vercel`
 - `@sockudo/ai-transport/vercel/react`
+- `@sockudo/ai-transport/vercel/vue`
+- `@sockudo/ai-transport/vercel/svelte`
+- `@sockudo/ai-transport/providers`
 
 Each entry ships ESM, UMD-for-CommonJS, and declaration files.
 
@@ -65,14 +112,17 @@ Each entry ships ESM, UMD-for-CommonJS, and declaration files.
 
 These lanes are part of CI for the `0.1.x` release line.
 
-| Surface        | Supported range                                  | CI evidence                                                                |
-| -------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
-| Node.js        | 20, 22                                           | `validate` and `integration` matrix                                        |
-| Browsers       | Last 2 evergreen families via Playwright engines | `browser-smoke` on Chromium, Firefox, WebKit against `demo/nextjs-usechat` |
-| React          | 18, 19                                           | `react-compat` matrix                                                      |
-| Vercel AI SDK  | `ai` v6                                          | locked dev lane plus peer range `^6`                                       |
-| Sockudo server | 4.x with AI Transport wire protocol v1           | pinned integration server SHA `f66434eab44e688d3df42e56d8ebaf9aba6b1575`   |
-| Sockudo client | `@sockudo/client` `^1.3.0`                       | peer dependency and integration adapter tests                              |
+| Surface        | Supported range                                                      | CI evidence                                                                |
+| -------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Node.js        | 20, 22                                                               | `validate` and `integration` matrix                                        |
+| Browsers       | Last 2 evergreen families via Playwright engines                     | `browser-smoke` on Chromium, Firefox, WebKit against `demo/nextjs-usechat` |
+| React          | 18, 19                                                               | `react-compat` matrix                                                      |
+| Vue            | 3.x                                                                  | Vue composable unit tests and typed package exports                        |
+| Svelte         | 5.x                                                                  | Svelte store unit tests and typed package exports                          |
+| Vercel AI SDK  | `ai` v6                                                              | locked dev lane plus peer range `^6`                                       |
+| Direct LLMs    | OpenAI SDK 6.x, Anthropic SDK 0.103.x, compatible HTTP/SSE endpoints | provider adapter unit tests                                                |
+| Sockudo server | 4.x with AI Transport wire protocol v1                               | pinned integration server SHA `f66434eab44e688d3df42e56d8ebaf9aba6b1575`   |
+| Sockudo client | `@sockudo/client` `^1.3.0`                                           | peer dependency and integration adapter tests                              |
 
 When `@sockudo/client` exposes server handshake feature flags, the SDK checks for `ai-transport`
 during client transport construction. If a server explicitly advertises feature flags without

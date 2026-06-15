@@ -1,24 +1,21 @@
 import { createHash, createHmac } from "node:crypto";
 import Sockudo from "@sockudo/client";
-import { adaptSockudoClient, type SockudoClientPeer } from "@sockudo/ai-transport";
-
-export interface DemoConfig {
-  appId: string;
-  appKey: string;
-  appSecret: string;
-  channelName: string;
-  host: string;
-  port: number;
-}
-
-export const config: DemoConfig = {
-  appId: process.env.SOCKUDO_APP_ID ?? "demo-app",
-  appKey: process.env.SOCKUDO_APP_KEY ?? "demo-key",
-  appSecret: process.env.SOCKUDO_APP_SECRET ?? "demo-secret",
-  channelName: process.env.SOCKUDO_CHANNEL_NAME ?? "private-ai-usechat",
-  host: process.env.SOCKUDO_HOST ?? "127.0.0.1",
-  port: Number(process.env.SOCKUDO_PORT ?? "6001"),
-};
+import {
+  adaptSockudoClient,
+  getCodecHeaders,
+  getTransportHeaders,
+  type ChannelLike,
+  type ClientLike,
+  type HistoryOptions,
+  type InboundMessage,
+  type InboundMessageAction,
+  type MessageAck,
+  type MessageMutation,
+  type PaginatedResult,
+  type PublishMessage,
+  type SockudoClientPeer,
+} from "@sockudo/ai-transport";
+import { config } from "./config";
 
 export function isAllowedDemoChannel(channelName: string): boolean {
   return (
@@ -26,18 +23,21 @@ export function isAllowedDemoChannel(channelName: string): boolean {
   );
 }
 
-export function realtimeClient(): ReturnType<typeof adaptSockudoClient> {
-  return adaptSockudoClient(
-    new Sockudo(config.appKey, {
-      cluster: "local",
-      forceTLS: false,
-      enabledTransports: ["ws"],
-      wsHost: config.host,
-      wsPort: config.port,
-      wssPort: config.port,
-      protocolVersion: 2,
-    }) as unknown as SockudoClientPeer,
-  );
+export function realtimeClient(): ClientLike {
+  const options = {
+    cluster: "local",
+    forceTLS: false,
+    enabledTransports: ["ws"],
+    wsHost: config.host,
+    wsPort: config.port,
+    wssPort: config.port,
+    protocolVersion: 2,
+    channelAuthorization: {
+      transport: "ajax",
+      endpoint: `${config.appBaseUrl}/api/channel-auth`,
+    },
+  } as unknown as ConstructorParameters<typeof Sockudo>[1];
+  return createServerProxyClient(new Sockudo(config.appKey, options));
 }
 
 export function channelAuth(socketId: string, channelName: string): { auth: string } {
@@ -128,6 +128,111 @@ export async function proxyVersionedMessage(body: Record<string, unknown>): Prom
   return Response.json({ error: "unsupported action" }, { status: 400 });
 }
 
+function createServerProxyClient(raw: Sockudo): ClientLike {
+  const realtime = adaptSockudoClient(raw as unknown as SockudoClientPeer);
+  return {
+    channels: {
+      get(name, options) {
+        const live = realtime.channels.get(name, options);
+        return {
+          ...live,
+          publish(message) {
+            return publishCreate(name, message);
+          },
+          appendMessage(messageSerial, data, mutation = {}) {
+            return mutateMessage("append", name, messageSerial, {
+              ...mutation,
+              data,
+            });
+          },
+          updateMessage(messageSerial, mutation = {}) {
+            return mutateMessage("update", name, messageSerial, mutation);
+          },
+          deleteMessage(messageSerial, mutation = {}) {
+            return mutateMessage("delete", name, messageSerial, mutation);
+          },
+          history(historyOptions = {}) {
+            return readChannelHistory(name, historyOptions);
+          },
+        } satisfies ChannelLike;
+      },
+    },
+    connection: realtime.connection,
+    close: realtime.close,
+  };
+}
+
+async function publishCreate(
+  channel: string,
+  message: PublishMessage,
+): Promise<MessageAck> {
+  const payload = await signedSockudoRequest("POST", `/apps/${config.appId}/events`, {
+    name: message.name ?? "sockudo:message.create",
+    channel,
+    data: encodeData(message.data),
+    extras: message.extras,
+    message_id: message.messageId ?? crypto.randomUUID(),
+    client_id: message.clientId,
+    socket_id: message.socketId,
+    op_id: message.opId,
+  });
+  return normalizeAck(payload, message.messageSerial);
+}
+
+async function mutateMessage(
+  action: "append" | "update" | "delete",
+  channel: string,
+  messageSerial: string,
+  mutation: MessageMutation,
+): Promise<MessageAck> {
+  const payload = await signedSockudoRequest(
+    "POST",
+    `/apps/${config.appId}/channels/${encodeURIComponent(channel)}/messages/${encodeURIComponent(messageSerial)}/${action}`,
+    {
+      data: mutation.data ?? "",
+      name: mutation.name,
+      extras: mutation.extras,
+      client_id: mutation.clientId,
+      socket_id: mutation.socketId,
+      op_id: mutation.opId,
+    },
+  );
+  return normalizeAck(payload, messageSerial);
+}
+
+async function readChannelHistory(
+  channel: string,
+  options: HistoryOptions,
+): Promise<PaginatedResult<InboundMessage>> {
+  const params = new URLSearchParams(historyParams(options));
+  const query = params.toString();
+  const payload = await signedSockudoRequest(
+    "GET",
+    `/apps/${config.appId}/channels/${encodeURIComponent(channel)}/history${query ? `?${query}` : ""}`,
+  );
+  const record = asRecord(payload);
+  const rawItems = Array.isArray(record.items) ? [...record.items] : [];
+  if (options.direction === "newest_first") {
+    rawItems.reverse();
+  }
+  const items = rawItems.map((item) =>
+    normalizeHistoryItem(item, Number(Date.now())),
+  );
+  const cursor = typeof record.next === "string" ? record.next : undefined;
+  return {
+    items,
+    hasNext() {
+      return Boolean(cursor ?? record.has_more);
+    },
+    next() {
+      return readChannelHistory(
+        channel,
+        cursor === undefined ? options : { ...options, cursor },
+      );
+    },
+  };
+}
+
 async function signedSockudoRequest(
   method: "GET" | "POST",
   pathWithQuery: string,
@@ -164,21 +269,124 @@ async function signedSockudoRequest(
   return payload;
 }
 
-function normalizeAck(payload: unknown, fallback?: string): Record<string, unknown> {
-  const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+function normalizeAck(payload: unknown, fallback?: string): MessageAck {
+  const record = asRecord(payload);
   const channels = record.channels as Record<string, unknown> | undefined;
   const first = channels === undefined ? record : Object.values(channels)[0];
-  const ack = first && typeof first === "object" ? (first as Record<string, unknown>) : record;
-  return {
+  const ack = asRecord(first) ?? record;
+  const result: MessageAck = {
     messageSerial: stringOr(ack.message_serial ?? ack.messageSerial, fallback ?? "msg-demo"),
-    historySerial: Number(ack.history_serial ?? ack.historySerial ?? 1),
-    deliverySerial: ack.delivery_serial ?? ack.deliverySerial,
-    versionSerial: ack.version_serial ?? ack.versionSerial,
+    historySerial: serialValue(ack.history_serial ?? ack.historySerial) ?? 1,
   };
+  const deliverySerial = serialValue(ack.delivery_serial ?? ack.deliverySerial);
+  if (deliverySerial !== undefined) {
+    result.deliverySerial = deliverySerial;
+  }
+  const versionSerial = stringValue(ack.version_serial ?? ack.versionSerial);
+  if (versionSerial !== undefined) {
+    result.versionSerial = versionSerial;
+  }
+  return result;
+}
+
+function normalizeHistoryItem(
+  item: unknown,
+  fallbackSerial: number,
+): InboundMessage {
+  const wrapper = asRecord(item);
+  const message = asRecord(wrapper.message ?? item);
+  const serial =
+    stringValue(message.message_serial ?? message.messageSerial) ?? "";
+  const historySerial =
+    serialValue(wrapper.serial ?? message.serial) ?? fallbackSerial;
+  const extras = message.extras;
+  const transport = getTransportHeaders(extras);
+  return {
+    name: stringValue(message.name) ?? stringValue(message.event) ?? "",
+    data: parseJsonish(message.data),
+    action: historyAction(message.data, transport),
+    messageSerial: serial,
+    historySerial,
+    timestamp: Number(message.time_ms ?? message.timestamp ?? Date.now()),
+    raw: item,
+    ...optional("messageId", stringValue(message.message_id ?? message.messageId)),
+    ...optional("extras", extras),
+    getTransportHeaders() {
+      return transport;
+    },
+    getCodecHeaders() {
+      return getCodecHeaders(extras);
+    },
+  };
+}
+
+function historyAction(
+  data: unknown,
+  transport: Record<string, string>,
+): InboundMessageAction {
+  return transport.stream === "true" && typeof data === "string"
+    ? "update"
+    : "create";
+}
+
+function historyParams(options: HistoryOptions): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries({
+      limit: options.limit,
+      direction: options.direction,
+      cursor: options.cursor,
+      start: options.start,
+      end: options.end,
+      startSerial: options.startSerial,
+      endSerial: options.endSerial,
+      startTimeMs: options.startTimeMs,
+      endTimeMs: options.endTimeMs,
+    })
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, String(value)]),
+  );
 }
 
 function encodeData(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value ?? null);
+}
+
+function optional<K extends string, V>(
+  key: K,
+  value: V | undefined,
+): Record<K, V> | Record<string, never> {
+  return value === undefined ? {} : ({ [key]: value } as Record<K, V>);
+}
+
+function parseJsonish(value: unknown): unknown {
+  if (typeof value !== "string") {
+    return value;
+  }
+  const trimmed = value.trimStart();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return value;
+  }
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function serialValue(value: unknown): string | number | undefined {
+  return typeof value === "string" || typeof value === "number"
+    ? value
+    : undefined;
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 function optionalString(value: unknown): string | undefined {

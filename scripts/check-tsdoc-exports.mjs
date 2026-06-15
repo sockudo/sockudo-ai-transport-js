@@ -3,8 +3,13 @@ import { readFile } from "node:fs/promises";
 const files = [
   "dist/index.d.ts",
   "dist/react/index.d.ts",
+  "dist/vue/index.d.ts",
+  "dist/svelte/index.d.ts",
   "dist/vercel/index.d.ts",
   "dist/vercel/react/index.d.ts",
+  "dist/vercel/vue/index.d.ts",
+  "dist/vercel/svelte/index.d.ts",
+  "dist/providers/index.d.ts",
 ];
 
 const declarationPattern =

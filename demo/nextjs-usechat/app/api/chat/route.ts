@@ -1,12 +1,19 @@
 import { after } from "next/server";
-import { streamText } from "ai";
-import { createServerTransport, vercelTurnEndReason } from "@sockudo/ai-transport/vercel";
-import { config, realtimeClient } from "../_lib/sockudo";
+import { createServerTransport } from "@sockudo/ai-transport/vercel";
+import {
+  OPENAI_COMPATIBLE_PROVIDER_BASE_URLS,
+  createOpenAICompatibleProvider,
+  runDirectLlmTurn,
+  type OpenAICompatibleProviderName,
+} from "@sockudo/ai-transport/providers";
+import { config } from "../_lib/config";
+import { realtimeClient } from "../_lib/sockudo";
 
 const transport = createServerTransport({
   client: realtimeClient(),
   channelName: config.channelName,
 });
+const provider = createOpenAICompatibleProvider(providerDefaults());
 
 export async function POST(request: Request): Promise<Response> {
   const body = (await request.json()) as Record<string, unknown>;
@@ -29,21 +36,41 @@ export async function POST(request: Request): Promise<Response> {
 
   // @docs-snippet usechat-route
   after(async () => {
-    await turn.start();
-    const result = streamText({
-      model: process.env.SOCKUDO_DEMO_MODEL ?? "openai/gpt-4.1-mini",
+    await runDirectLlmTurn(turn, provider, {
+      model: demoModel(),
       prompt: latestText(body),
       maxOutputTokens: 160,
     });
-    const uiStream = result.toUIMessageStream() as unknown as Parameters<
-      typeof turn.streamResponse
-    >[0];
-    const pipe = await turn.streamResponse(uiStream);
-    await turn.end(await vercelTurnEndReason(pipe, Promise.resolve(result.finishReason)));
   });
   // @docs-snippet-end
 
   return new Response(null, { status: 202 });
+}
+
+function providerDefaults(): Parameters<typeof createOpenAICompatibleProvider>[0] {
+  const defaults: Parameters<typeof createOpenAICompatibleProvider>[0] = {
+    provider: demoProvider(),
+    model: demoModel(),
+  };
+  if (process.env.SOCKUDO_DEMO_BASE_URL) {
+    defaults.baseURL = process.env.SOCKUDO_DEMO_BASE_URL;
+  }
+  if (process.env.SOCKUDO_DEMO_API_KEY) {
+    defaults.apiKey = process.env.SOCKUDO_DEMO_API_KEY;
+  }
+  return defaults;
+}
+
+function demoProvider(): OpenAICompatibleProviderName {
+  const value = process.env.SOCKUDO_DEMO_PROVIDER ?? "ollama";
+  if (value in OPENAI_COMPATIBLE_PROVIDER_BASE_URLS) {
+    return value as OpenAICompatibleProviderName;
+  }
+  throw new Error(`unsupported SOCKUDO_DEMO_PROVIDER: ${value}`);
+}
+
+function demoModel(): string {
+  return process.env.SOCKUDO_DEMO_MODEL ?? "qwen:latest";
 }
 
 function latestText(body: Record<string, unknown>): string {
